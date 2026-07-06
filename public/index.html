@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nexus Self-Service</title>
+  <style>
+    :root {
+      --fg: #1f2328;
+      --muted: #656d76;
+      --border: #d0d7de;
+      --bg: #ffffff;
+      --panel: #f6f8fa;
+      --accent: #0969da;
+      --ok: #1a7f37;
+      --warn: #9a6700;
+      --err: #cf222e;
+      --user-bg: #ddf4ff;
+      --agent-bg: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--fg);
+      background: var(--bg);
+      display: flex;
+      justify-content: center;
+    }
+    main {
+      width: 100%;
+      max-width: 720px;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 20px; margin: 0; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .row { display: flex; align-items: center; gap: 12px; }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    a.btn, button {
+      display: inline-block;
+      font: inherit;
+      padding: 6px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--fg);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    a.btn.primary, button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .hidden { display: none; }
+
+    /* Chat surface */
+    #chat {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      min-height: 0;
+    }
+    #chat-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #chat-header .user { font-weight: 500; font-size: 14px; }
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 80%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.4;
+    }
+    .msg.user  { background: var(--user-bg);  align-self: flex-end;   }
+    .msg.agent { background: var(--agent-bg); align-self: flex-start; }
+    .msg.err   { background: #ffebe9; color: var(--err); align-self: flex-start; border: 1px solid #ffcecb; }
+    .msg .role { font-size: 11px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .msg.agent.thinking .body::after {
+      content: '';
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-left: 4px;
+      background: var(--muted);
+      border-radius: 50%;
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 0.3 } 50% { opacity: 1 } }
+
+    /* Composer */
+    #composer {
+      border-top: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      gap: 8px;
+      background: var(--bg);
+    }
+    #input {
+      flex: 1;
+      resize: none;
+      font: inherit;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      max-height: 200px;
+      min-height: 40px;
+    }
+    #input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Nexus Self-Service</h1>
+      <div id="header-actions" class="row"></div>
+    </header>
+
+    <div id="loading" class="card muted">Loading&hellip;</div>
+
+    <div id="anon" class="card hidden">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <div style="font-weight: 500;">Not signed in</div>
+          <div class="muted">Sign in with your Nexus account to talk to the self-service agent.</div>
+        </div>
+        <a class="btn primary" href="/logto/sign-in">Sign in</a>
+      </div>
+    </div>
+
+    <div id="chat" class="hidden">
+      <div id="chat-header">
+        <div class="user" id="username"></div>
+        <div class="row">
+          <button type="button" id="new-chat" title="Start a fresh chat">New chat</button>
+          <a class="btn" href="/logto/sign-out">Sign out</a>
+        </div>
+      </div>
+      <div id="messages"></div>
+      <form id="composer">
+        <textarea id="input" rows="1" placeholder="Ask the self-service agent&hellip;" required></textarea>
+        <button type="submit" class="primary" id="send">Send</button>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // --- Session key for n8n's memory node ----------------------------------
+    // A per-tab UUID: memory is remembered within this tab's lifetime and
+    // reset on "New chat" or on tab close. Not shared with the user's Logto
+    // identity intentionally, so the agent doesn't carry context across
+    // sessions.
+    function newSessionId() {
+      const id = crypto.randomUUID();
+      sessionStorage.setItem('chatSessionId', id);
+      return id;
+    }
+    let sessionId = sessionStorage.getItem('chatSessionId') || newSessionId();
+
+    // --- Message rendering --------------------------------------------------
+    function appendMessage(role, text) {
+      const el = document.createElement('div');
+      el.className = 'msg ' + role;
+      const roleEl = document.createElement('div');
+      roleEl.className = 'role';
+      roleEl.textContent = role === 'user' ? 'You' : role === 'agent' ? 'Agent' : 'Error';
+      const bodyEl = document.createElement('div');
+      bodyEl.className = 'body';
+      bodyEl.textContent = text;
+      el.appendChild(roleEl);
+      el.appendChild(bodyEl);
+      $('messages').appendChild(el);
+      scrollToBottom();
+      return el;
+    }
+
+    function scrollToBottom() {
+      const m = $('messages');
+      m.scrollTop = m.scrollHeight;
+    }
+
+    // --- Auth state on load -------------------------------------------------
+    async function loadMe() {
+      try {
+        const res = await fetch('/me', { credentials: 'same-origin' });
+        const data = await res.json();
+        $('loading').classList.add('hidden');
+        if (data.authenticated) {
+          $('username').textContent = data.username || 'Signed in user';
+          $('chat').classList.remove('hidden');
+          $('input').focus();
+        } else {
+          $('anon').classList.remove('hidden');
+        }
+      } catch (err) {
+        $('loading').classList.add('hidden');
+        $('anon').classList.remove('hidden');
+        console.error('Failed to load /me', err);
+      }
+    }
+
+    // --- Send + stream response --------------------------------------------
+    async function send(message) {
+      appendMessage('user', message);
+      const bubble = appendMessage('agent', '');
+      bubble.classList.add('thinking');
+      const body = bubble.querySelector('.body');
+
+      let res;
+      try {
+        res = await fetch('/chat', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, sessionId }),
+        });
+      } catch (err) {
+        bubble.classList.remove('thinking');
+        bubble.classList.replace('agent', 'err');
+        body.textContent = 'Network error: ' + err.message;
+        return;
+      }
+
+      if (!res.ok) {
+        bubble.classList.remove('thinking');
+        bubble.classList.replace('agent', 'err');
+        let detail = '';
+        try {
+          const j = await res.json();
+          detail = j.detail || j.error || JSON.stringify(j);
+        } catch { detail = await res.text().catch(() => ''); }
+        if (res.status === 401) body.textContent = 'Your session expired. Please sign in again.';
+        else if (res.status === 403) body.textContent = 'You are not authorized to chat.';
+        else if (res.status === 502) body.textContent = 'Agent unreachable (upstream ' + (res.status) + '):\n' + detail;
+        else body.textContent = 'Error ' + res.status + ':\n' + detail;
+        return;
+      }
+
+      // Stream pass-through: whatever bytes n8n emitted arrive here. For
+      // plain-text streams we just append. If n8n later emits SSE/NDJSON,
+      // parse per-chunk here.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let received = '';
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const chunk = decoder.decode(value, { stream: true });
+          if (received === '') bubble.classList.remove('thinking');
+          received += chunk;
+          body.textContent = received;
+          scrollToBottom();
+        }
+      } catch (err) {
+        bubble.classList.remove('thinking');
+        body.textContent = received + '\n\n[stream error: ' + err.message + ']';
+      }
+
+      if (received === '') {
+        bubble.classList.remove('thinking');
+        body.textContent = '(no response)';
+      }
+    }
+
+    // --- Wiring -------------------------------------------------------------
+    $('composer').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      input.style.height = 'auto';
+      send(text);
+    });
+
+    // Enter to send, Shift+Enter for newline.
+    $('input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        $('composer').requestSubmit();
+      }
+    });
+
+    // Autosize textarea up to CSS max-height.
+    $('input').addEventListener('input', (e) => {
+      e.target.style.height = 'auto';
+      e.target.style.height = e.target.scrollHeight + 'px';
+    });
+
+    $('new-chat').addEventListener('click', () => {
+      sessionId = newSessionId();
+      $('messages').innerHTML = '';
+      $('input').focus();
+    });
+
+    loadMe();
+  </script>
+</body>
+</html>

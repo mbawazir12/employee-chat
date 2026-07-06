@@ -1,0 +1,17 @@
+{
+  "name": "employee-chat",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node --env-file=.env server.js"
+  },
+  "dependencies": {
+    "@logto/express": "^3.0.0",
+    "cookie-session": "^2.1.0",
+    "express": "^4.19.2"
+  }
+}
