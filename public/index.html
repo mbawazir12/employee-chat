@@ -110,7 +110,34 @@
       display: flex;
       flex-direction: column;
       padding: 16px;
+      transition: width 0.18s ease, padding 0.18s ease;
+      overflow: hidden;
     }
+    .shell.collapsed .sidebar {
+      width: 0;
+      padding-left: 0;
+      padding-right: 0;
+      border-right: 0;
+    }
+    .shell.collapsed .sidebar > * { display: none; }
+
+    /* Sidebar toggle button — lives in each pane's header */
+    .sidebar-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--fg);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .sidebar-toggle:hover { background: var(--hover); }
+    .sidebar-toggle svg { width: 16px; height: 16px; display: block; }
     .account {
       display: flex;
       align-items: center;
@@ -173,6 +200,13 @@
     .pane.active { display: flex; flex-direction: column; }
     .pane.scroll { padding: 32px 40px; overflow-y: auto; display: none; }
     .pane.scroll.active { display: block; }
+    .pane-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .pane-header h1 { margin: 0; }
     h1 { font-size: 20px; margin: 0 0 20px; }
     .muted { color: var(--muted); font-size: 14px; }
     .hidden { display: none !important; }
@@ -318,7 +352,14 @@
       <!-- Chat pane -->
       <section id="pane-chat" class="pane active">
         <div id="chat-header">
-          <h1>Self-service agent</h1>
+          <div style="display:flex; align-items:center; gap:12px; min-width:0">
+            <button type="button" class="sidebar-toggle" data-toggle-sidebar title="Toggle sidebar" aria-label="Toggle sidebar">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M2 3h12v1.5H2V3zm0 4.25h12v1.5H2v-1.5zM2 11.5h12V13H2v-1.5z"/>
+              </svg>
+            </button>
+            <h1>Self-service agent</h1>
+          </div>
           <button type="button" id="new-chat" title="Start a fresh chat">New chat</button>
         </div>
         <div id="messages"></div>
@@ -330,7 +371,14 @@
 
       <!-- Settings pane -->
       <section id="pane-settings" class="pane scroll">
-        <h1>Settings</h1>
+        <div class="pane-header">
+          <button type="button" class="sidebar-toggle" data-toggle-sidebar title="Toggle sidebar" aria-label="Toggle sidebar">
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M2 3h12v1.5H2V3zm0 4.25h12v1.5H2v-1.5zM2 11.5h12V13H2v-1.5z"/>
+            </svg>
+          </button>
+          <h1>Settings</h1>
+        </div>
         <div class="setting">
           <div>
             <div class="setting-label">Dark mode</div>
@@ -381,6 +429,23 @@
       const parts = String(s).trim().split(/\s+/).slice(0, 2);
       return parts.map((p) => p[0]?.toUpperCase() || '').join('') || '?';
     }
+
+    // --- Sidebar toggle ----------------------------------------------------
+    // Persisted per-device: hidden pref survives reloads.
+    try {
+      if (localStorage.getItem('sidebarCollapsed') === '1') {
+        $('shell').classList.add('collapsed');
+      }
+    } catch {}
+    document.querySelectorAll('[data-toggle-sidebar]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const shell = $('shell');
+        shell.classList.toggle('collapsed');
+        try {
+          localStorage.setItem('sidebarCollapsed', shell.classList.contains('collapsed') ? '1' : '0');
+        } catch {}
+      });
+    });
 
     // --- Nav ---------------------------------------------------------------
     document.querySelectorAll('nav button').forEach((btn) => {
