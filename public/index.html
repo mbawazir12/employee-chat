@@ -4,52 +4,79 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Nexus Self-Service</title>
+  <script>
+    // Apply persisted theme before first paint to avoid a light-to-dark flash.
+    try {
+      const t = localStorage.getItem('theme');
+      if (t === 'dark') document.documentElement.dataset.theme = 'dark';
+    } catch {}
+  </script>
   <style>
     :root {
       --fg: #1f2328;
       --muted: #656d76;
       --border: #d0d7de;
       --bg: #ffffff;
-      --panel: #f6f8fa;
+      --panel: #ffffff;
+      --sidebar: #f6f8fa;
+      --hover: #eef1f4;
       --accent: #0969da;
-      --ok: #1a7f37;
-      --warn: #9a6700;
-      --err: #cf222e;
       --user-bg: #ddf4ff;
       --agent-bg: #f6f8fa;
+      --err: #cf222e;
+      --err-bg: #ffebe9;
+      --err-border: #ffcecb;
+    }
+    html[data-theme="dark"] {
+      --fg: #e6edf3;
+      --muted: #8b949e;
+      --border: #30363d;
+      --bg: #0d1117;
+      --panel: #161b22;
+      --sidebar: #010409;
+      --hover: #21262d;
+      --accent: #2f81f7;
+      --user-bg: #1c3252;
+      --agent-bg: #161b22;
+      --err: #f85149;
+      --err-bg: #291414;
+      --err-border: #a40e26;
     }
     * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; }
+    html, body { height: 100%; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: var(--fg);
       background: var(--bg);
+      margin: 0;
       display: flex;
-      justify-content: center;
     }
-    main {
+    a { color: var(--accent); }
+
+    /* ---------- Loading + anonymous ---------- */
+    .center {
       width: 100%;
-      max-width: 720px;
-      padding: 24px 20px;
       display: flex;
-      flex-direction: column;
-      min-height: 100%;
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
       align-items: center;
-      margin-bottom: 16px;
+      justify-content: center;
+      padding: 40px 20px;
     }
-    h1 { font-size: 20px; margin: 0; }
-    .muted { color: var(--muted); font-size: 14px; }
-    .row { display: flex; align-items: center; gap: 12px; }
     .card {
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 20px;
-      margin-bottom: 16px;
+      background: var(--panel);
+      max-width: 460px;
+      width: 100%;
     }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    /* ---------- Buttons / links ---------- */
     a.btn, button {
       display: inline-block;
       font: inherit;
@@ -61,38 +88,111 @@
       text-decoration: none;
       cursor: pointer;
     }
+    a.btn:hover, button:hover { background: var(--hover); }
     a.btn.primary, button.primary {
       background: var(--accent);
       border-color: var(--accent);
       color: white;
     }
+    a.btn.primary:hover, button.primary:hover {
+      filter: brightness(0.95);
+      background: var(--accent);
+    }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .hidden { display: none; }
 
-    /* Chat surface */
-    #chat {
+    /* ---------- Shell layout ---------- */
+    .shell { display: flex; width: 100%; min-height: 100vh; }
+    .sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+    }
+    .account {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 6px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .account .name { font-weight: 600; font-size: 14px; line-height: 1.2; }
+    .account .sub { color: var(--muted); font-size: 12px; }
+    nav { flex: 1; padding-top: 12px; display: flex; flex-direction: column; gap: 2px; }
+    nav button {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      background: transparent;
+      border: 0;
+      padding: 8px 10px;
+      border-radius: 6px;
+      color: var(--fg);
+      cursor: pointer;
+      text-align: left;
+      font-size: 14px;
+    }
+    nav button:hover { background: var(--hover); }
+    nav button.active { background: var(--hover); font-weight: 600; }
+    .signout { padding-top: 12px; border-top: 1px solid var(--border); }
+    .signout a {
+      display: block;
+      padding: 8px 10px;
+      border-radius: 6px;
+      color: var(--fg);
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .signout a:hover { background: var(--hover); }
+
+    /* ---------- Main content ---------- */
+    main {
       flex: 1;
       display: flex;
       flex-direction: column;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-      min-height: 0;
+      min-width: 0;
+      min-height: 100vh;
     }
+    .pane { display: none; flex: 1; min-height: 0; }
+    .pane.active { display: flex; flex-direction: column; }
+    .pane.scroll { padding: 32px 40px; overflow-y: auto; display: none; }
+    .pane.scroll.active { display: block; }
+    h1 { font-size: 20px; margin: 0 0 20px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .hidden { display: none !important; }
+
+    /* ---------- Chat pane ---------- */
+    #pane-chat.active { display: flex; flex-direction: column; }
     #chat-header {
-      padding: 10px 16px;
+      padding: 14px 24px;
       border-bottom: 1px solid var(--border);
-      background: var(--panel);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      background: var(--panel);
     }
-    #chat-header .user { font-weight: 500; font-size: 14px; }
+    #chat-header h1 { margin: 0; font-size: 16px; }
     #messages {
       flex: 1;
       overflow-y: auto;
-      padding: 16px;
+      padding: 20px 24px;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -106,8 +206,8 @@
       line-height: 1.4;
     }
     .msg.user  { background: var(--user-bg);  align-self: flex-end;   }
-    .msg.agent { background: var(--agent-bg); align-self: flex-start; }
-    .msg.err   { background: #ffebe9; color: var(--err); align-self: flex-start; border: 1px solid #ffcecb; }
+    .msg.agent { background: var(--agent-bg); align-self: flex-start; border: 1px solid var(--border); }
+    .msg.err   { background: var(--err-bg); color: var(--err); align-self: flex-start; border: 1px solid var(--err-border); }
     .msg .role { font-size: 11px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
     .msg.agent.thinking .body::after {
       content: '';
@@ -120,14 +220,12 @@
       animation: pulse 1s infinite;
     }
     @keyframes pulse { 0%, 100% { opacity: 0.3 } 50% { opacity: 1 } }
-
-    /* Composer */
     #composer {
       border-top: 1px solid var(--border);
-      padding: 12px;
+      padding: 14px 24px;
       display: flex;
       gap: 8px;
-      background: var(--bg);
+      background: var(--panel);
     }
     #input {
       flex: 1;
@@ -136,55 +234,120 @@
       padding: 10px 12px;
       border: 1px solid var(--border);
       border-radius: 6px;
+      background: var(--bg);
+      color: var(--fg);
       max-height: 200px;
       min-height: 40px;
     }
     #input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+    /* ---------- Settings ---------- */
+    .setting {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .setting:last-child { border-bottom: 0; }
+    .setting-label { font-weight: 500; }
+    .setting-desc { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .switch {
+      appearance: none;
+      width: 42px;
+      height: 24px;
+      background: var(--border);
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      outline: none;
+      transition: background 0.15s;
+    }
+    .switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: white;
+      transition: left 0.15s;
+    }
+    .switch:checked { background: var(--accent); }
+    .switch:checked::after { left: 20px; }
   </style>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>Nexus Self-Service</h1>
-      <div id="header-actions" class="row"></div>
-    </header>
+  <!-- Loading / anonymous states before we know auth -->
+  <div id="loading" class="center"><div class="card muted">Loading&hellip;</div></div>
 
-    <div id="loading" class="card muted">Loading&hellip;</div>
-
-    <div id="anon" class="card hidden">
-      <div class="row" style="justify-content: space-between;">
+  <div id="anon" class="center hidden">
+    <div class="card">
+      <div class="row">
         <div>
-          <div style="font-weight: 500;">Not signed in</div>
+          <div style="font-weight:500">Not signed in</div>
           <div class="muted">Sign in with your Nexus account to talk to the self-service agent.</div>
         </div>
         <a class="btn primary" href="/logto/sign-in">Sign in</a>
       </div>
     </div>
+  </div>
 
-    <div id="chat" class="hidden">
-      <div id="chat-header">
-        <div class="user" id="username"></div>
-        <div class="row">
-          <button type="button" id="new-chat" title="Start a fresh chat">New chat</button>
-          <a class="btn" href="/logto/sign-out">Sign out</a>
+  <!-- Authenticated shell -->
+  <div id="shell" class="shell hidden">
+    <aside class="sidebar">
+      <div class="account">
+        <div class="avatar" id="avatar">?</div>
+        <div style="min-width:0">
+          <div class="name" id="account-name">&nbsp;</div>
+          <div class="sub">Signed in</div>
         </div>
       </div>
-      <div id="messages"></div>
-      <form id="composer">
-        <textarea id="input" rows="1" placeholder="Ask the self-service agent&hellip;" required></textarea>
-        <button type="submit" class="primary" id="send">Send</button>
-      </form>
-    </div>
-  </main>
+      <nav>
+        <button data-pane="chat" class="active">Chat</button>
+        <button data-pane="settings">Settings</button>
+      </nav>
+      <div class="signout">
+        <a href="/logto/sign-out">Sign out</a>
+      </div>
+    </aside>
+
+    <main>
+      <!-- Chat pane -->
+      <section id="pane-chat" class="pane active">
+        <div id="chat-header">
+          <h1>Self-service agent</h1>
+          <button type="button" id="new-chat" title="Start a fresh chat">New chat</button>
+        </div>
+        <div id="messages"></div>
+        <form id="composer">
+          <textarea id="input" rows="1" placeholder="Ask the self-service agent&hellip;" required></textarea>
+          <button type="submit" class="primary" id="send">Send</button>
+        </form>
+      </section>
+
+      <!-- Settings pane -->
+      <section id="pane-settings" class="pane scroll">
+        <h1>Settings</h1>
+        <div class="setting">
+          <div>
+            <div class="setting-label">Dark mode</div>
+            <div class="setting-desc">Persisted on this device.</div>
+          </div>
+          <input type="checkbox" id="theme-toggle" class="switch" />
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script>
     const $ = (id) => document.getElementById(id);
 
-    // --- Session key for n8n's memory node ----------------------------------
+    // --- Session key for n8n's memory node ---------------------------------
     // A per-tab UUID: memory is remembered within this tab's lifetime and
-    // reset on "New chat" or on tab close. Not shared with the user's Logto
-    // identity intentionally, so the agent doesn't carry context across
-    // sessions.
+    // reset on "New chat" or on tab close.
     function newSessionId() {
       const id = crypto.randomUUID();
       sessionStorage.setItem('chatSessionId', id);
@@ -192,7 +355,58 @@
     }
     let sessionId = sessionStorage.getItem('chatSessionId') || newSessionId();
 
-    // --- Message rendering --------------------------------------------------
+    // --- Auth bootstrap ----------------------------------------------------
+    async function loadMe() {
+      try {
+        const res = await fetch('/me', { credentials: 'same-origin' });
+        const data = await res.json();
+        $('loading').classList.add('hidden');
+        if (!data.authenticated) {
+          $('anon').classList.remove('hidden');
+          return;
+        }
+        const display = data.username || 'Signed in user';
+        $('account-name').textContent = display;
+        $('avatar').textContent = initialsOf(display);
+        $('shell').classList.remove('hidden');
+        $('input').focus();
+      } catch (err) {
+        console.error('Failed to load /me', err);
+        $('loading').classList.add('hidden');
+        $('anon').classList.remove('hidden');
+      }
+    }
+
+    function initialsOf(s) {
+      const parts = String(s).trim().split(/\s+/).slice(0, 2);
+      return parts.map((p) => p[0]?.toUpperCase() || '').join('') || '?';
+    }
+
+    // --- Nav ---------------------------------------------------------------
+    document.querySelectorAll('nav button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.pane').forEach((p) => p.classList.remove('active'));
+        $('pane-' + btn.dataset.pane).classList.add('active');
+        if (btn.dataset.pane === 'chat') $('input').focus();
+      });
+    });
+
+    // --- Theme -------------------------------------------------------------
+    const themeToggle = $('theme-toggle');
+    themeToggle.checked = document.documentElement.dataset.theme === 'dark';
+    themeToggle.addEventListener('change', () => {
+      if (themeToggle.checked) {
+        document.documentElement.dataset.theme = 'dark';
+        try { localStorage.setItem('theme', 'dark'); } catch {}
+      } else {
+        delete document.documentElement.dataset.theme;
+        try { localStorage.setItem('theme', 'light'); } catch {}
+      }
+    });
+
+    // --- Message rendering -------------------------------------------------
     function appendMessage(role, text) {
       const el = document.createElement('div');
       el.className = 'msg ' + role;
@@ -214,27 +428,30 @@
       m.scrollTop = m.scrollHeight;
     }
 
-    // --- Auth state on load -------------------------------------------------
-    async function loadMe() {
-      try {
-        const res = await fetch('/me', { credentials: 'same-origin' });
-        const data = await res.json();
-        $('loading').classList.add('hidden');
-        if (data.authenticated) {
-          $('username').textContent = data.username || 'Signed in user';
-          $('chat').classList.remove('hidden');
-          $('input').focus();
-        } else {
-          $('anon').classList.remove('hidden');
+    // n8n's agent workflow returns `{"output":"..."}`. If the accumulated
+    // stream parses as JSON with an `output` string, show that; otherwise
+    // fall back to the raw text (in case n8n later emits SSE / NDJSON / plain).
+    function renderAgent(raw) {
+      const trimmed = raw.trim();
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed.output === 'string') return parsed.output;
+          if (Array.isArray(parsed)) {
+            const parts = parsed
+              .map((p) => (p && typeof p.output === 'string') ? p.output : null)
+              .filter(Boolean);
+            if (parts.length) return parts.join('\n');
+          }
+        } catch {
+          // Still streaming — JSON not complete yet. Show raw so the user
+          // sees progress; final chunk will overwrite with the parsed value.
         }
-      } catch (err) {
-        $('loading').classList.add('hidden');
-        $('anon').classList.remove('hidden');
-        console.error('Failed to load /me', err);
       }
+      return raw;
     }
 
-    // --- Send + stream response --------------------------------------------
+    // --- Send + stream response -------------------------------------------
     async function send(message) {
       appendMessage('user', message);
       const bubble = appendMessage('agent', '');
@@ -271,9 +488,6 @@
         return;
       }
 
-      // Stream pass-through: whatever bytes n8n emitted arrive here. For
-      // plain-text streams we just append. If n8n later emits SSE/NDJSON,
-      // parse per-chunk here.
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let received = '';
@@ -284,12 +498,12 @@
           const chunk = decoder.decode(value, { stream: true });
           if (received === '') bubble.classList.remove('thinking');
           received += chunk;
-          body.textContent = received;
+          body.textContent = renderAgent(received);
           scrollToBottom();
         }
       } catch (err) {
         bubble.classList.remove('thinking');
-        body.textContent = received + '\n\n[stream error: ' + err.message + ']';
+        body.textContent = renderAgent(received) + '\n\n[stream error: ' + err.message + ']';
       }
 
       if (received === '') {
@@ -298,7 +512,7 @@
       }
     }
 
-    // --- Wiring -------------------------------------------------------------
+    // --- Wiring ------------------------------------------------------------
     $('composer').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = $('input');
